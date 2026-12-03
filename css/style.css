@@ -153,12 +153,44 @@ footer a{color:var(--accent)}
 /* ---------- phones / narrow: stack the two sides ---------- */
 @media(max-width:900px){
   .brow{grid-template-columns:58px 1fr 44px 1fr 58px;gap:6px;padding:5px 2px}
-  .split{grid-template-columns:1fr;height:auto}
-  .divider{display:none}
-  .side{height:900px;border-bottom:1px solid var(--line)}
-  .accwrap{width:44%}
-  .portrait{left:10%;width:80%}
-  #right .portrait{right:10%}
-  .stats{width:44%}
-  .portrait{width:100%;height:55%}
+}
+
+/* ---------- compact layouts: laptops with short windows, tablets, phones ----------
+   The big "poster" layout above needs about 1200x760. Below that, each side becomes a normal
+   top-to-bottom column: header, big portrait, stats, accolades. */
+@media(max-width:1199px),(max-height:759px){
+  .split{height:auto;min-height:0}
+  .side{display:flex;flex-direction:column;align-items:stretch;padding-bottom:26px}
+  .head,.accwrap,.stats,.portrait,.cap{position:static}
+  .head{order:1;padding:16px 20px 6px;flex-wrap:wrap}
+  .team{flex:1 1 auto;min-width:0}
+  .pickers{flex:0 1 210px;min-width:0}
+  .pickers>div{width:100%}
+  select{width:100%;min-width:0}
+  .portrait img{transform:none!important}
+  .team b{font-size:clamp(2.2rem,5vw,3.6rem)}
+  .portrait{order:2;width:min(100%,440px);height:auto;aspect-ratio:1/1.02;align-self:center;margin-top:4px;position:relative}
+  .cap{order:3;position:relative;margin:-96px 0 0;padding:44px 12px 12px}
+  .stats{order:4;width:auto;padding:0 20px;margin-top:14px;grid-template-columns:1fr 1fr;gap:12px 26px}
+  .stats .missed{grid-column:1/-1}
+  .stat .v{font-size:clamp(1.3rem,6cqw,2rem)}
+  .accwrap{order:5;width:auto;min-width:0;padding:0 20px;margin-top:18px;text-align:center}
+  #right .accwrap{text-align:center}
+  .acc,#right .acc{justify-content:center}
+  .accwrap h2{text-align:center}
+}
+
+/* phones: sides stack on top of each other */
+@media(max-width:759px){
+  .top h1{font-size:1.5rem}
+  .split{grid-template-columns:1fr}
+  .divider{width:auto;height:2px;margin:6px 16px 10px}
+  .divider::before{top:0;bottom:0;left:0;right:0;width:auto;height:2px;box-shadow:0 0 14px rgba(255,255,255,.35);background:linear-gradient(90deg,transparent,rgba(255,255,255,.7) 15%,rgba(255,255,255,.7) 85%,transparent)}
+  #right .head{flex-direction:row}
+  #right .team{text-align:left}
+  #right .pickers{align-items:flex-end}
+  #right .pickers label{text-align:right}
+  .team b{font-size:clamp(2rem,10vw,3rem)}
+  select{font-size:1rem}
+  .stats{gap:10px 18px}
 }
