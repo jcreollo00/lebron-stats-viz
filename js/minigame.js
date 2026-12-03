@@ -55,7 +55,7 @@
   // ---- the section ----
   var css = document.createElement("style");
   css.textContent =
-    "#minigame{max-width:1100px;margin:16px auto;border:1px solid var(--line,#2a2f3d);border-radius:14px;background:var(--panel,#171a23);padding:20px 22px;box-sizing:border-box;text-align:center}" +
+    "#minigame{max-width:1100px;margin:16px auto;border:1px solid var(--line,#2a2f3d);border-radius:14px;background:var(--panel,#171a23);padding:20px 22px;box-sizing:border-box;text-align:center;position:relative;z-index:9999}" +
     "#minigame h2{margin:0;font-size:1.05rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#9aa1b5);border:0;padding:0;align-self:auto}" +
     "#minigame .mg-sub{margin:6px 0 0;color:var(--muted,#9aa1b5);font-size:.9rem}" +
     "#minigame .mg-score{display:flex;justify-content:center;gap:28px;margin:14px 0 4px;font-variant-numeric:tabular-nums}" +
