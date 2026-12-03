@@ -21,6 +21,13 @@
     return e;
   }
   function norm(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z ]/g, "").trim(); }
+  // active = flagged in the data file, or his latest season in the data is the current one (2025-26 or later)
+  function isActive(p) {
+    if (!p) return false;
+    if (p.active) return true;
+    var last = p.seasons && p.seasons[p.seasons.length - 1];
+    return !!last && parseInt(last.season.slice(0, 4), 10) >= 2025;
+  }
   function sidePlayer(side) {
     var sel = document.querySelector("#" + side + " select");
     if (!sel) return null;
@@ -77,7 +84,7 @@
 
   // ---------- find each side's game ----------
   function resolveSide(side, player, events) {
-    if (!player || !player.active) return Promise.resolve({ kind: "retired", player: player });
+    if (!isActive(player)) return Promise.resolve({ kind: "retired", player: player });
     var cand = events.filter(function (e) { var s = e.status.type.state; return s === "in" || s === "post"; });
     cand.sort(function (a, b) { return (a.status.type.state === "in" ? 0 : 1) - (b.status.type.state === "in" ? 0 : 1); });
     var known = found[side] && cand.filter(function (e) { return e.id === found[side]; })[0];
@@ -188,18 +195,18 @@
     if (busy) return Promise.resolve();
     busy = true;
     var players = { left: sidePlayer("left"), right: sidePlayer("right") };
-    var anyActive = [players.left, players.right].some(function (p) { return p && p.active; });
+    var anyActive = [players.left, players.right].some(function (p) { return isActive(p); });
     var stamp = document.getElementById("liveStamp");
     var work;
     if (demo) {
-      work = Promise.resolve(["left", "right"].map(function (s) { return players[s] && players[s].active ? sampleResult(players[s]) : { kind: "retired", player: players[s] }; }));
+      work = Promise.resolve(["left", "right"].map(function (s) { return isActive(players[s]) ? sampleResult(players[s]) : { kind: "retired", player: players[s] }; }));
     } else if (!anyActive) {
       work = Promise.resolve(["left", "right"].map(function (s) { return { kind: "retired", player: players[s] }; }));
     } else {
       work = getJSON(BASE + "/scoreboard").then(function (sb) {
         var events = sb.events || [];
         return Promise.all(["left", "right"].map(function (s) { return resolveSide(s, players[s], events); }));
-      }).catch(function () { return ["left", "right"].map(function (s) { return players[s] && players[s].active ? { kind: "error", player: players[s] } : { kind: "retired", player: players[s] }; }); });
+      }).catch(function () { return ["left", "right"].map(function (s) { return isActive(players[s]) ? { kind: "error", player: players[s] } : { kind: "retired", player: players[s] }; }); });
     }
     return work.then(function (results) {
       renderSide("left", results[0]); renderSide("right", results[1]);
