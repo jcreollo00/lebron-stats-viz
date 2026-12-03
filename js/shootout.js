@@ -1,6 +1,8 @@
 // Shootout: a timing minigame. A marker sweeps across a bar; press Shoot (or Space, or tap the court) when it is
 // inside the green sweet spot. Ten shots. The sweet spot is as wide as the shooter's REAL shooting percentage,
-// so Curry's threes are easier to time than a 25% three-point shooter's, and Shaq can't take threes at all.
+// so Curry's threes are easy to time. Players who rarely (or never) shot threes can still try them, but with a
+// tiny sweet spot and a much faster marker. Every make in a row makes the next shot harder (a smaller zone and a
+// faster marker); a miss resets it. The zone never drops below a window a human can actually hit.
 //
 // Self-contained: it reads window.PLAYERS and adds its own section above the footer (below the Higher or Lower
 // game if that is on the page). Load it after the data files. No changes to any other file.
@@ -10,10 +12,15 @@
 
   // Tweak the feel here
   var SHOTS = 10;          // shots per round
-  var SPEED0 = 0.55;       // marker sweeps per second on shot 1 ...
-  var SPEED_STEP = 0.06;   // ... and gets this much faster each shot
+  var SPEED0 = 0.55;       // marker sweeps per second at the start (before any streak or weak-shooter penalty)
   var ZONE_SCALE = 0.5;    // sweet-spot width = shooting percentage x this (47% -> 23.5% of the bar)
-  var ZONE_MIN = 0.07, ZONE_MAX = 0.34;
+  var ZONE_MAX = 0.34;
+  var NO_THREE_ZONE = 0.11;      // sweet spot (share of the bar) for someone with no three-point percentage
+  var WEAK_SPEED = 0.85;         // up to +85% marker speed for a weak shooter (a 45%+ shooter gets none)
+  var STREAK_ZONE = 0.88;        // each make in a row multiplies the zone by this ...
+  var STREAK_SPEED = 0.07;       // ... and adds this many sweeps per second
+  var SPEED_MAX = 2.1;           // the marker never goes faster than this
+  var MIN_WINDOW_MS = 34;        // the sweet spot is never shorter than this, so it is always humanly possible
 
   var W = 640, H = 270;                         // drawing size (the canvas scales to fit the page)
   var BAR = { x: 50, y: 232, w: 540, h: 20 };   // the timing bar
@@ -31,13 +38,13 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function pctFor(row, type) { var v = type === "three" ? row.tp : row.fg; return typeof v === "number" && v > 0 ? v : null; }
 
-  var best = 0;
-  try { best = parseInt(localStorage.getItem("sg-best"), 10) || 0; } catch (e) {}
+  var best = 0, bestRun = 0;
+  try { best = parseInt(localStorage.getItem("sg-best"), 10) || 0; bestRun = parseInt(localStorage.getItem("sg-best-run"), 10) || 0; } catch (e) {}
 
   // ---- state ----
   var st = {
     player: null, season: null, type: "fg",
-    shot: 0, made: 0,
+    shot: 0, made: 0, streak: 0, bestStreak: 0, speed: SPEED0,
     phase: "aim",            // aim -> fly -> flash -> (aim | done)
     tAim: 0, zone: { c: 0.5, w: 0.2 },
     flight: null, flashT0: 0, flashText: "", flashOk: false
@@ -64,7 +71,7 @@
 
   var root = el("section"); root.id = "shootgame"; root.setAttribute("aria-label", "Shootout minigame");
   root.appendChild(el("h2", null, "🎯 Shootout"));
-  root.appendChild(el("p", "sg-sub", "Time your release in the green zone. The better the shooter, the wider the zone."));
+  root.appendChild(el("p", "sg-sub", "Time your release in the green zone. The better the shooter, the wider the zone. Every make in a row makes it harder."));
 
   var pick = el("div", "sg-pick");
   var pSel = el("select"), sSel = el("select"), tSel = el("select");
@@ -99,29 +106,50 @@
     sSel.innerHTML = "";
     p.seasons.forEach(function (s) { var o = el("option", null, s.season); o.value = s.season; sSel.appendChild(o); });
   }
-  function syncType() {
-    var row = seasonOf(st.player, st.season);
-    var threeOk = !!pctFor(row, "three");
-    tSel.options[1].disabled = !threeOk;
-    if (!threeOk && st.type === "three") st.type = "fg";
-    tSel.value = st.type;
-  }
-  function describe() {
+  function syncType() { tSel.value = st.type; }
+
+  // How hard is the next shot? It depends on the shooter's real percentage and on the current streak.
+  function difficulty() {
     var row = seasonOf(st.player, st.season), pc = pctFor(row, st.type);
-    var zw = clamp((pc || 40) / 100 * ZONE_SCALE, ZONE_MIN, ZONE_MAX);
-    info.textContent = lastName(st.player) + " " + st.season + " shot " + (pc != null ? pc.toFixed(1) + "%" : "n/a") +
-      (st.type === "three" ? " from three" : " from the field") + ", so the sweet spot is " + Math.round(zw * 100) + "% of the bar.";
-    return zw;
+    var raw = row[st.type === "three" ? "tp" : "fg"];
+    var noData = pc == null;                                 // never took threes (or the line did not exist yet)
+    var base, weak;
+    if (st.type === "three") {
+      base = noData ? NO_THREE_ZONE : clamp(pc / 100 * ZONE_SCALE, 0.05, ZONE_MAX);
+      weak = noData ? 1 : clamp((45 - pc) / 45, 0, 1);       // 0 = elite shooter, 1 = cannot shoot
+    } else {
+      base = clamp((pc || 40) / 100 * ZONE_SCALE, 0.07, ZONE_MAX);
+      weak = 0;
+    }
+    function at(k) {                                          // zone and speed after k makes in a row
+      var sp = Math.min(SPEED_MAX, (SPEED0 + STREAK_SPEED * k) * (1 + WEAK_SPEED * weak));
+      return { zw: base * Math.pow(STREAK_ZONE, k), speed: sp };
+    }
+    function windowMs(c) { return c.zw / (2 * c.speed) * 1000; }   // how long the marker stays inside the zone
+    // Escalate with the streak, but stop at the last step whose window is still humanly possible.
+    var k = 0, cur = at(0);
+    for (var i = 1; i <= st.streak; i++) { var nx = at(i); if (windowMs(nx) < MIN_WINDOW_MS) break; k = i; cur = nx; }
+    var zw = cur.zw, speed = cur.speed;
+    if (k === 0 && windowMs(cur) < MIN_WINDOW_MS) zw = (MIN_WINDOW_MS / 1000) * 2 * speed;   // a very weak shooter starts at the floor
+    var atFloor = k < st.streak || windowMs({ zw: zw, speed: speed }) <= MIN_WINDOW_MS + 1;    return { zw: zw, speed: speed, pc: pc, raw: raw, noData: noData, weak: weak, atFloor: atFloor };
   }
 
   function newZone() {
-    var zw = describe();
-    var margin = 0.04 + zw / 2;
-    st.zone = { w: zw, c: margin + Math.random() * (1 - 2 * margin) };
+    var d = difficulty();
+    st.speed = d.speed;
+    var shooter = lastName(st.player) + " " + st.season;
+    var what = st.type === "three"
+      ? (d.noData ? (d.raw === 0 ? "went 0% from three" : "never took threes") : "shot " + d.pc.toFixed(1) + "% from three")
+      : "shot " + (d.pc != null ? d.pc.toFixed(1) + "% " : "") + "from the field";
+    info.textContent = shooter + " " + what + ". Sweet spot " + (d.zw * 100).toFixed(1) + "% of the bar" +
+      (d.weak > 0.5 ? ", and the marker is fast. Good luck." : ".") +
+      (st.streak > 0 ? " Heat \u00D7" + st.streak + (d.atFloor ? ": as hard as it gets." : ": getting harder.") : "");
+    var margin = 0.03 + d.zw / 2;
+    st.zone = { w: d.zw, c: margin + Math.random() * (1 - 2 * margin) };
   }
 
   function start() {
-    st.shot = 0; st.made = 0; st.phase = "aim"; st.flight = null;
+    st.shot = 0; st.made = 0; st.streak = 0; st.bestStreak = 0; st.phase = "aim"; st.flight = null;
     againBtn.style.display = "none"; shootBtn.style.display = ""; shootBtn.disabled = false;
     msg.textContent = "Shot 1 of " + SHOTS + ". Press Shoot, Space, or tap the court when the marker is in the green.";
     msg.style.color = "";
@@ -141,8 +169,7 @@
 
   // ---- the marker ----
   function markerPos(now) {
-    var speed = SPEED0 + SPEED_STEP * st.shot;
-    var x = ((now - st.tAim) / 1000) * speed;
+    var x = ((now - st.tAim) / 1000) * st.speed;
     var f = x - Math.floor(x);
     return 1 - Math.abs(2 * f - 1);          // sweeps 0 -> 1 -> 0
   }
@@ -161,12 +188,13 @@
   function finishShot(now) {
     var f = st.flight;
     st.shot++;
-    if (f.made) st.made++;
+    var lost = !f.made && st.streak >= 2;
+    if (f.made) { st.made++; st.streak++; if (st.streak > st.bestStreak) st.bestStreak = st.streak; } else st.streak = 0;
     st.phase = "flash"; st.flashT0 = now;
     st.flashText = f.made ? "SWISH!" : (f.side < 0 ? "TOO EARLY" : "TOO LATE");
     st.flashOk = f.made;
     msg.style.color = f.made ? GREEN : RED;
-    msg.textContent = (f.made ? "Good! " : "Missed. ") + st.made + "/" + st.shot + " made.";
+    msg.textContent = (f.made ? (st.streak >= 2 ? "\uD83D\uDD25 " + st.streak + " in a row! " : "Good! ") : (lost ? "Streak over. " : "Missed. ")) + st.made + "/" + st.shot + " made.";
   }
 
   function afterFlash() {
@@ -175,7 +203,10 @@
       var isBest = st.made > best;
       if (isBest) { best = st.made; try { localStorage.setItem("sg-best", String(best)); } catch (e) {} }
       msg.style.color = "";
-      msg.textContent = "Final: " + st.made + "/" + SHOTS + (isBest && st.made > 0 ? " — new best!" : "") + " (best " + best + "/" + SHOTS + ")";
+      var runBest = st.bestStreak > bestRun;
+      if (runBest) { bestRun = st.bestStreak; try { localStorage.setItem("sg-best-run", String(bestRun)); } catch (e) {} }
+      msg.textContent = "Final: " + st.made + "/" + SHOTS + (isBest && st.made > 0 ? " \u2014 new best!" : "") + " (best " + best + "/" + SHOTS + ")" +
+        " \u00B7 longest streak " + st.bestStreak + (runBest && st.bestStreak > 1 ? " \u2014 new record!" : " (record " + bestRun + ")");
       shootBtn.style.display = "none"; againBtn.style.display = ""; againBtn.focus({ preventScroll: true });
     } else {
       st.phase = "aim"; newZone(); st.tAim = performance.now(); shootBtn.disabled = false;
@@ -256,6 +287,11 @@
     ctx.fillText("SHOT " + Math.min(st.shot + (st.phase === "done" ? 0 : 1), SHOTS) + " / " + SHOTS, 16, 26);
     ctx.textAlign = "right"; ctx.fillStyle = ACCENT;
     ctx.fillText("MADE " + st.made, W - 16, 26);
+    if (st.streak > 0 && st.phase !== "done") {          // the streak "heat": gets redder as it gets harder
+      var hot = Math.min(1, st.streak / 6);
+      ctx.textAlign = "center"; ctx.fillStyle = "rgb(" + Math.round(242 + 13 * hot) + "," + Math.round(177 - 110 * hot) + "," + Math.round(52 - 10 * hot) + ")";
+      ctx.fillText("\uD83D\uDD25 STREAK " + st.streak, W / 2, 26);
+    }
 
     // flash text
     if (st.phase === "flash") {
@@ -318,5 +354,6 @@
   syncType();
   start();
   frame(performance.now());
-  root._state = st;      // read-only hook for testing
+  root._state = st;      // read-only hooks for testing
+  root._difficulty = difficulty;
 })();
