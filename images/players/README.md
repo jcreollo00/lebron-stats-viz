@@ -11,3 +11,5 @@ Square crops (about 400x400) look best.
 
 **Best results:** use transparent-background PNG cutouts (head-and-shoulders, taller than wide). The site tries, in order:
 `<id>/<season>.png`, `<id>/<season>.jpg`, `<id>.png`, `<id>.jpg`, `<id>.webp`.
+
+Photo file names for the newest players: `kevin-durant.png`, `giannis-antetokounmpo.png`, `larry-bird.png`, `magic-johnson.png`.
