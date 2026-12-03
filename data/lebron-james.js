@@ -4,6 +4,7 @@ registerPlayer({
   id: "lebron-james",
   name: "LeBron James",
   initials: "LJ",
+  active: true,   // currently playing: the live stat box looks for this player in today's NBA games
   born: "1984-12-30",
   bref: "https://www.basketball-reference.com/players/j/jamesle01.html",
   seasons: [

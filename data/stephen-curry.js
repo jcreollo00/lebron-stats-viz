@@ -5,7 +5,7 @@ registerPlayer({
   id: "stephen-curry",
   name: "Stephen Curry",
   initials: "SC",
-  initials: "SC",
+  active: true,   // currently playing: the live stat box looks for this player in today's NBA games
   born: "1988-03-14",
   bref: "https://www.basketball-reference.com/players/c/curryst01.html",
   seasons: [
