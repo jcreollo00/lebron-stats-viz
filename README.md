@@ -27,3 +27,10 @@ Add teammates under Settings → Collaborators.
 
 ## Data notes
 Per-game regular-season stats are from Basketball-Reference.com; honors are from Basketball-Reference and Wikipedia. Only completed seasons are included.
+
+## Live stat box
+Below the two players, a "Live stat box" shows the selected player's in-game line and the full box score while his team is playing (it refreshes every 20 seconds during a game).
+- Only players with `active: true` in their data file are looked up. Retired players show a short message.
+- Data comes from ESPN's public (unofficial) NBA feed, matched to the player by name. There is nothing to sign up for.
+- No game on? Click **Preview with sample game** (or open the site with `?liveDemo=1`) to see the layout with clearly labeled sample numbers.
+- If a browser ever blocks the feed, set `window.LIVE_API_BASE` to a proxy URL before `js/live.js` loads (see the top of `js/live.js`).

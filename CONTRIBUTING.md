@@ -12,3 +12,6 @@
 7. Open a Pull Request.
 
 Please cite where the numbers came from in the PR description, and copy the numbers from the player's Basketball-Reference "Per Game" table.
+
+## Active players (live stat box)
+Add `active: true,` under `initials` in the player's data file if he is still playing. The live stat box will then look for him in today's NBA games by name, so `name` must match how ESPN spells it.

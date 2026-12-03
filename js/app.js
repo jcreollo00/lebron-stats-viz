@@ -2,7 +2,7 @@
   var TEAM_COLORS = {
     "Cleveland Cavaliers": "#c8102e", "Miami Heat": "#e03a3e", "Los Angeles Lakers": "#a77bd6",
     "Chicago Bulls": "#ce1141", "Washington Wizards": "#5b84c4", "Golden State Warriors": "#fdb927", "Orlando Magic": "#0077c0", "Phoenix Suns": "#e56020", "Boston Celtics": "#2a9d5c", 
-    "Milwaukee Bucks": "#3da35d"
+    "Milwaukee Bucks": "#3da35d", "Seattle SuperSonics": "#2f9e6a", "Oklahoma City Thunder": "#2b95d6", "Brooklyn Nets": "#c4ced4", "Houston Rockets": "#ce1141"
   };
     // Used for the right side when both players wear the same team color (e.g. LeBron and Kobe on the Lakers).
   var SAME_COLOR_FALLBACK = "#c9ccd6";
@@ -140,7 +140,7 @@
     };
     var ySel = el("select", { "aria-label": "Season (" + side + ")" });
     p.seasons.forEach(function (s) {
-      var text = s.season + (state.mode === "po" && !statRow(p, s.season) ? " (no playoffs)" : "");
+      var text = s.season + (state.mode === "po" && !statRow(p, s.season) ? (p.playoffs ? " (no playoffs)" : " (no playoff data)") : "");
       var o = el("option", { value: s.season, text: text }); if (s.season === st.season) o.selected = true; ySel.appendChild(o);
     });
     ySel.onchange = function () { st.season = ySel.value; update(); };
@@ -168,7 +168,7 @@
     var other = side === "left" ? state.right : state.left;
     var orow = statRow(other.player, other.season);
     var stats = el("div", { "class": "stats" });
-    if (!row) stats.appendChild(el("p", { "class": "missed", text: "Missed the playoffs this season." }));
+    if (!row) stats.appendChild(el("p", { "class": "missed", text: p.playoffs ? "Missed the playoffs this season." : "Playoff stats haven\u2019t been added for this player yet." }));
     STATS.forEach(function (s) {
       var v = row ? row[s.key] : null, ov = orow ? orow[s.key] : null;
       var lead = v != null && ov != null && v > ov;
